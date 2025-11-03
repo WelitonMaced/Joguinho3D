@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>CyberStrike 3D - Mobile Action Game</title>
+    
+    <!-- Prevenir zoom e comportamentos de touch padrão -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <!-- Three.js e bibliotecas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tween.js/18.6.4/tween.umd.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stats.js/r17/Stats.min.js"></script>
+    
+    <!-- Shaders e efeitos visuais -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a0b1a 50%, #0f0f23 100%);
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+        
+        #gameCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        
+        #ui-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 10;
+            pointer-events: none;
+        }
+        
+        /* HUD Superior */
+        .hud-top {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 20px;
+            pointer-events: auto;
+        }
+        
+        .health-bar {
+            width: 200px;
+            height: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid #00ffff;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .health-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #00ffff 0%, #0080ff 100%);
+            width: 100%;
+            transition: width 0.3s ease;
+            box-shadow: 0 0 10px #00ffff;
+        }
+        
+        .ammo-counter {
+            background: rgba(0, 255, 255, 0.1);
+            border: 1px solid #00ffff;
+            border-radius: 5px;
+            padding: 5px 15px;
+            color: #00ffff;
+            font-weight: bold;
+            text-shadow: 0 0 5px #00ffff;
+        }
+        
+        .score-display {
+            background: rgba(138, 43, 226, 0.1);
+            border: 1px solid #8a2be2;
+            border-radius: 5px;
+            padding: 5px 15px;
+            color: #8a2be2;
+            font-weight: bold;
+            text-shadow: 0 0 5px #8a2be2;
+        }
+        
+        /* Controles Mobile */
+        .mobile-controls {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            pointer-events: auto;
+        }
+        
+        /* Joystick Virtual */
+        .joystick-container {
+            position: relative;
+            width: 120px;
+            height: 120px;
+            background: rgba(0, 255, 255, 0.1);
+            border: 2px solid #00ffff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .joystick-stick {
+            width: 40px;
+            height: 40px;
+            background: #00ffff;
+            border-radius: 50%;
+            position: absolute;
+            box-shadow: 0 0 15px #00ffff;
+            transition: all 0.1s ease;
+        }
+        
+        /* Botões de Ação */
+        .action-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        
+        .action-row {
+            display: flex;
+            gap: 15px;
+        }
+        
+        .action-button {
+            width: 60px;
+            height: 60px;
+            background: rgba(138, 43, 226, 0.2);
+            border: 2px solid #8a2be2;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #8a2be2;
+            font-size: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 0 10px rgba(138, 43, 226, 0.3);
+        }
+        
+        .action-button:active {
+            transform: scale(0.9);
+            background: rgba(138, 43, 226, 0.4);
+            box-shadow: 0 0 20px #8a2be2;
+        }
+        
+        .fire-button {
+            width: 80px;
+            height: 80px;
+            background: rgba(255, 0, 128, 0.2);
+            border-color: #ff0080;
+            color: #ff0080;
+            box-shadow: 0 0 15px rgba(255, 0, 128, 0.3);
+        }
+        
+        .fire-button:active {
+            background: rgba(255, 0, 128, 0.4);
+            box-shadow: 0 0 25px #ff0080;
+        }
+        
+        /* Tela de Menu */
+        .menu-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 30px;
+            z-index: 100;
+            pointer-events: auto;
+        }
+        
+        .menu-title {
+            font-size: 48px;
+            font-weight: bold;
+            color: #00ffff;
+            text-shadow: 0 0 20px #00ffff;
+            letter-spacing: 3px;
+        }
+        
+        .menu-button {
+            padding: 15px 40px;
+            background: rgba(0, 255, 255, 0.1);
+            border: 2px solid #00ffff;
+            border-radius: 25px;
+            color: #00ffff;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        
+        .menu-button:hover {
+            background: rgba(0, 255, 255, 0.2);
+            box-shadow: 0 0 20px #00ffff;
+            transform: scale(1.05);
+        }
+        
+        /* Loading Screen */
+        .loading-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a0b1a 50%, #0f0f23 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+            pointer-events: auto;
+        }
+        
+        .loading-spinner {
+            width: 60px;
+            height: 60px;
+            border: 4px solid rgba(0, 255, 255, 0.3);
+            border-top: 4px solid #00ffff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        
+        .loading-text {
+            color: #00ffff;
+            font-size: 18px;
+            text-shadow: 0 0 10px #00ffff;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Game Over Screen */
+        .game-over-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            z-index: 150;
+            pointer-events: auto;
+        }
+        
+        .game-over-title {
+            font-size: 36px;
+            color: #ff0080;
+            text-shadow: 0 0 20px #ff0080;
+            margin-bottom: 20px;
+        }
+        
+        .final-score {
+            font-size: 24px;
+            color: #00ffff;
+            text-shadow: 0 0 10px #00ffff;
+        }
+        
+        /* Responsividade */
+        @media (max-width: 768px) {
+            .hud-top {
+                top: 10px;
+                gap: 10px;
+            }
+            
+            .health-bar {
+                width: 150px;
+                height: 15px;
+            }
+            
+            .ammo-counter, .score-display {
+                padding: 3px 10px;
+                font-size: 12px;
+            }
+            
+            .mobile-controls {
+                bottom: 10px;
+                padding: 0 10px;
+            }
+            
+            .joystick-container {
+                width: 100px;
+                height: 100px;
+            }
+            
+            .joystick-stick {
+                width: 35px;
+                height: 35px;
+            }
+            
+            .action-button {
+                width: 50px;
+                height: 50px;
+                font-size: 20px;
+            }
+            
+            .fire-button {
+                width: 70px;
+                height: 70px;
+            }
+        }
+        
+        /* Animações de UI */
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes glow {
+            0%, 100% { box-shadow: 0 0 10px currentColor; }
+            50% { box-shadow: 0 0 30px currentColor; }
+        }
+        
+        .glow {
+            animation: glow 2s infinite;
+        }
+    </style>
+</head>
+<body>
+    <!-- Canvas do Jogo -->
+    <canvas id="gameCanvas"></canvas>
+    
+    <!-- UI Overlay -->
+    <div id="ui-overlay">
+        <!-- HUD Superior -->
+        <div class="hud-top">
+            <div class="health-bar">
+                <div class="health-fill" id="healthFill"></div>
+            </div>
+            <div class="ammo-counter" id="ammoCounter">100</div>
+            <div class="score-display" id="scoreDisplay">0</div>
+        </div>
+        
+        <!-- Controles Mobile -->
+        <div class="mobile-controls">
+            <div class="joystick-container" id="joystickContainer">
+                <div class="joystick-stick" id="joystickStick"></div>
+            </div>
+            
+            <div class="action-buttons">
+                <div class="action-row">
+                    <div class="action-button" id="jumpButton">🚀</div>
+                    <div class="action-button" id="specialButton">⚡</div>
+                </div>
+                <div class="action-row">
+                    <div class="action-button fire-button" id="fireButton">🔫</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Tela de Loading -->
+    <div class="loading-screen" id="loadingScreen">
+        <div class="loading-spinner"></div>
+        <div class="loading-text">CARREGANDO CYBERSTRIKE 3D...</div>
+    </div>
+    
+    <!-- Tela de Menu -->
+    <div class="menu-screen" id="menuScreen" style="display: none;">
+        <h1 class="menu-title">CYBERSTRIKE 3D</h1>
+        <button class="menu-button" id="startButton">INICIAR JOGO</button>
+        <button class="menu-button" id="settingsButton">CONFIGURAÇÕES</button>
+        <button class="menu-button" id="aboutButton">SOBRE</button>
+    </div>
+    
+    <!-- Tela de Game Over -->
+    <div class="game-over-screen" id="gameOverScreen">
+        <h2 class="game-over-title">GAME OVER</h2>
+        <div class="final-score" id="finalScore">Pontuação Final: 0</div>
+        <button class="menu-button" id="restartButton">JOGAR NOVAMENTE</button>
+        <button class="menu-button" id="menuButton">MENU PRINCIPAL</button>
+    </div>
+    
+    <!-- Scripts do Jogo -->
+    <script src="game.js"></script>
+    <script src="renderer.js"></script>
+    <script src="player.js"></script>
+    <script src="enemies.js"></script>
+    <script src="weapons.js"></script>
+    <script src="ui.js"></script>
+    
+    <script>
+        // Inicialização do jogo quando a página carregar
+        window.addEventListener('load', function() {
+            console.log('Iniciando CyberStrike 3D...');
+            
+            // Esconder loading após 2 segundos (simulando carregamento)
+            setTimeout(() => {
+                document.getElementById('loadingScreen').style.display = 'none';
+                document.getElementById('menuScreen').style.display = 'flex';
+            }, 2000);
+            
+            // Prevenir comportamentos padrão de touch
+            document.addEventListener('touchstart', function(e) {
+                e.preventDefault();
+            }, { passive: false });
+            
+            document.addEventListener('touchmove', function(e) {
+                e.preventDefault();
+            }, { passive: false });
+            
+            // Inicializar controles de áudio
+            document.addEventListener('click', function() {
+                // Ativar áudio context (necessário para alguns navegadores)
+                if (window.game && window.game.audioContext) {
+                    window.game.audioContext.resume();
+                }
+            });
+        });
+        
+        // Prevenir scroll e zoom
+        document.addEventListener('gesturestart', function(e) {
+            e.preventDefault();
+        });
+        
+        document.addEventListener('gesturechange', function(e) {
+            e.preventDefault();
+        });
+        
+        document.addEventListener('gestureend', function(e) {
+            e.preventDefault();
+        });
+    </script>
+</body>
+</html>
